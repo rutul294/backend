@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reports API Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+        .section { margin: 20px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; }
+        .success { background-color: #d4edda; border-color: #c3e6cb; }
+        .error { background-color: #f8d7da; border-color: #f5c6cb; }
+        pre { background: #f8f9fa; padding: 10px; overflow-x: auto; }
+        button { padding: 10px 20px; margin: 5px; cursor: pointer; }
+        input { margin: 5px; padding: 5px; }
+    </style>
+</head>
+<body>
+    <h1>Reports API Test</h1>
+    
+    <div class="section">
+        <h2>Authentication</h2>
+        <input type="email" id="email" placeholder="Email" value="test@example.com">
+        <input type="password" id="password" placeholder="Password" value="testpass123">
+        <button onclick="login()">Login</button>
+        <div id="authResult"></div>
+    </div>
+
+    <div class="section">
+        <h2>Reports Operations</h2>
+        <button onclick="getReports()">Get Reports</button>
+        <input type="file" id="fileInput" accept=".pdf,.jpg,.jpeg,.png">
+        <input type="text" id="reportType" placeholder="Report Type" value="Blood Report">
+        <input type="text" id="notes" placeholder="Notes (optional)">
+        <button onclick="uploadReport()">Upload Report</button>
+        <div id="reportsResult"></div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8001/api';
+        let accessToken = null;
+
+        function updateResult(elementId, message, isSuccess = true) {
+            const element = document.getElementById(elementId);
+            element.className = `section ${isSuccess ? 'success' : 'error'}`;
+            element.innerHTML = `<pre>${JSON.stringify(message, null, 2)}</pre>`;
+        }
+
+        async function login() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            try {
+                const response = await fetch(`${API_BASE}/auth/login/`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ identifier: email, password })
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    accessToken = data.data.tokens.access;
+                    updateResult('authResult', data, true);
+                } else {
+                    updateResult('authResult', data, false);
+                }
+            } catch (error) {
+                updateResult('authResult', { error: error.message }, false);
+            }
+        }
+
+        async function getReports() {
+            if (!accessToken) {
+                updateResult('reportsResult', { error: 'Please login first' }, false);
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/reports/`, {
+                    headers: { 'Authorization': `Bearer ${accessToken}` }
+                });
+
+                const data = await response.json();
+                updateResult('reportsResult', data, response.ok);
+            } catch (error) {
+                updateResult('reportsResult', { error: error.message }, false);
+            }
+        }
+
+        async function uploadReport() {
+            if (!accessToken) {
+                updateResult('reportsResult', { error: 'Please login first' }, false);
+                return;
+            }
+
+            const fileInput = document.getElementById('fileInput');
+            const reportType = document.getElementById('reportType').value;
+            const notes = document.getElementById('notes').value;
+
+            if (!fileInput.files[0]) {
+                updateResult('reportsResult', { error: 'Please select a file' }, false);
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+            formData.append('report_type', reportType);
+            if (notes) formData.append('notes', notes);
+
+            try {
+                const response = await fetch(`${API_BASE}/reports/`, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${accessToken}` },
+                    body: formData
+                });
+
+                const data = await response.json();
+                updateResult('reportsResult', data, response.ok);
+                
+                // Refresh reports list after upload
+                if (response.ok) {
+                    setTimeout(getReports, 1000);
+                }
+            } catch (error) {
+                updateResult('reportsResult', { error: error.message }, false);
+            }
+        }
+
+        // Auto-login on page load
+        window.onload = () => {
+            login();
+        };
+    </script>
+</body>
+</html>
